@@ -46,6 +46,7 @@ dialog{width:min(520px,94vw);max-height:90vh;border:0;border-radius:18px;padding
 <script src="config.js"></script>
 <script>
 const $=s=>document.querySelector(s),money=n=>'₦'+n.toLocaleString('en-NG');
+addEventListener('toggle',e=>{if(e.target.open&&e.target.name=='info')document.querySelectorAll('details[name=info]').forEach(d=>{if(d!=e.target)d.open=false})},true);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 // Sample menu: replace with your dishes, or load it from a Supabase table.
 let posts=[],menu=[['Jollof rice and chicken','Party-style rice, grilled chicken',3500],['Fried rice and fish','With vegetables',3800],['Pounded yam and egusi','Served with assorted meat',4500],['Amala and ewedu','With gbegiri and beef',3000],['Pepper soup','Goat meat',3200],['Chapman','Chilled, one glass',1500]].map(([name,description,price],i)=>({id:'s'+i,name,description,price}));
@@ -57,7 +58,7 @@ const contactHtml=()=>{const c=CONTACT,w=(c.whatsapp||'').replace(/\D/g,'').repl
 const shots=x=>x.photos?.length?x.photos:x.photo_url?[x.photo_url]:[];
 function view(key){const [t,id]=key.split(':'),x=(t=='items'?menu:posts).find(i=>i.id==id);if(!x)return;const p=shots(x),v=$('#view');
 v.innerHTML=`<button class="q" data-close="1">Close</button>${p.length?`<div class="shots">${p.map(u=>`<img src="${esc(u)}" alt="">`).join('')}</div>`:''}${p.length>1?`<small>Swipe to see all ${p.length} pictures</small>`:''}<h2>${esc(x.name||x.title)}</h2>${x.price!=null?`<b>${money(x.price)}</b>`:''}<p style="white-space:pre-line">${esc(x.description||x.body||'')}</p>${t=='items'?`<button class="wide" data-add="${x.id}">Add to cart</button>`:''}`;v.showModal()}
-const fold=(t,b)=>`<details><summary>${t}</summary>${b}</details>`;
+const fold=(t,b)=>`<details name="info"><summary>${t}</summary>${b}</details>`;
 const cards=()=>{const l=menu.filter(m=>(m.name+' '+(m.description||'')).toLowerCase().includes(query.toLowerCase()));return l.map(m=>`<div class="card"><button class="open" data-view="items:${m.id}" aria-label="View ${esc(m.name)}">${shots(m)[0]?`<img src="${esc(shots(m)[0])}" alt="" loading="lazy">`:'<div class="ph"></div>'}</button><div class="in"><b>${esc(m.name)}</b><small>${esc(m.description||'')}</small><strong>${money(m.price)}</strong><button data-add="${m.id}">${cart[m.id]?'Add ('+cart[m.id]+')':'Add'}</button></div></div>`).join('')||`<p>${db&&!ready?'Loading…':'No food found.'}</p>`};
 const api={async submit(kind,d){const id=crypto.randomUUID(),{name,phone,label,...details}=d;
 if(db){const {error}=await db.from('requests').insert({id,kind,name,phone,details});if(error)throw error}
