@@ -25,6 +25,12 @@ input,select,textarea{width:100%;margin-top:6px;padding:12px;font:inherit;border
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:4px;background:var(--card);border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
 nav button{flex:1;background:none;color:var(--mut);padding:10px 2px;font-size:.9rem}nav button.on{background:#155c3b;color:#fff}
 #err{border-left:4px solid #c6381f;padding-left:10px}#err:empty{display:none}
+.search{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:4px 0 12px}.search input{margin:0;border-radius:999px;padding:14px 20px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.card img,.ph{width:100%;aspect-ratio:1;object-fit:cover;background:var(--line);display:block}
+.in{padding:10px;display:flex;flex-direction:column;gap:4px;flex:1}.in small{font-size:.85rem}.in button{margin-top:auto;padding:8px}
+a.row{color:inherit;text-decoration:none}summary{padding:14px 0;font-weight:600;cursor:pointer;border-bottom:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -39,6 +45,11 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 let posts=[],menu=[['Jollof rice and chicken','Party-style rice, grilled chicken',3500],['Fried rice and fish','With vegetables',3800],['Pounded yam and egusi','Served with assorted meat',4500],['Amala and ewedu','With gbegiri and beef',3000],['Pepper soup','Goat meat',3200],['Chapman','Chilled, one glass',1500]].map(([name,description,price],i)=>({id:'s'+i,name,description,price}));
 const cart={},load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}},keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 const records=load('requests',[]),me=load('me',{}),dish=id=>menu.find(m=>m.id==id);
+let CONTACT={}; // edited in the admin dashboard
+let query='',ready=false;
+const contactHtml=()=>{const c=CONTACT,w=(c.whatsapp||'').replace(/\D/g,'').replace(/^0/,'234');return [c.phone&&`<p><a href="tel:${esc(c.phone)}">Call ${esc(c.phone)}</a></p>`,w&&`<p><a href="https://wa.me/${w}" target="_blank">Chat on WhatsApp</a></p>`,c.email&&`<p><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></p>`,c.address&&`<p>${esc(c.address)}</p>`,c.hours&&`<p>Opening hours: ${esc(c.hours)}</p>`].filter(Boolean).join('')||'<p>Contact details coming soon.</p>'};
+const fold=(t,b)=>`<details><summary>${t}</summary>${b}</details>`;
+const cards=()=>{const l=menu.filter(m=>(m.name+' '+(m.description||'')).toLowerCase().includes(query.toLowerCase()));return l.map(m=>`<div class="card">${m.photo_url?`<img src="${esc(m.photo_url)}" alt="" loading="lazy">`:'<div class="ph"></div>'}<div class="in"><b>${esc(m.name)}</b><small>${esc(m.description||'')}</small><strong>${money(m.price)}</strong><button data-add="${m.id}">${cart[m.id]?'Add ('+cart[m.id]+')':'Add'}</button></div></div>`).join('')||`<p>${db&&!ready?'Loading…':'No food found.'}</p>`};
 const api={async submit(kind,d){const id=crypto.randomUUID(),{name,phone,label,...details}=d;
 if(db){const {error}=await db.from('requests').insert({id,kind,name,phone,details});if(error)throw error}
 records.unshift({id,kind:label,detail:d.detail,status:db?'Pending':'Preview only'});keep('requests',records);keep('me',{name,phone,address:d.address||me.address})}};
@@ -49,13 +60,18 @@ const contact=()=>field('Your name','name','autocomplete="name"')+field('Phone n
 const send=(a,t)=>`<p id="err" role="alert"></p><button class="wide" data-act="${a}">${t}</button>`;
 let tab='menu';
 const pages={
-menu:()=>`<div class="brand">${logo}Orders</div><div class="hero"><h1>What would you like to eat?</h1><p>Order for delivery or pickup. Pay the restaurant directly.</p></div>`+(posts.length?'<h2>News</h2>'+posts.map(p=>`<article>${pic(p)}<b>${esc(p.title)}</b><p>${esc(p.body||'')}</p></article>`).join(''):'')+'<h2>Menu</h2>'+menu.map(m=>`<div class="row"><div>${pic(m)}${esc(m.name)}<small>${esc(m.description||'')}</small><b>${money(m.price)}</b></div><button data-add="${m.id}">${cart[m.id]?'Add ('+cart[m.id]+')':'Add'}</button></div>`).join('')+'<p><a href="privacy.html" target="_blank">Privacy Policy</a> and <a href="terms.html" target="_blank">Terms and Conditions</a></p>',
+menu:()=>`<div class="search"><input id="q" type="search" placeholder="Search food" aria-label="Search food" value="${esc(query)}"></div><div id="grid" class="grid">${cards()}</div>`,
 cart:()=>`<h1>Your order</h1>`+(count()?Object.entries(cart).map(([i,q])=>`<div class="row"><div>${esc(dish(i).name)}<small>${q} × ${money(dish(i).price)}</small></div><button class="q" data-less="${i}" aria-label="Remove one">−</button></div>`).join('')+`<h2>Total: ${money(total())}</h2><small>Delivery fee not included.</small><label>How will you get it?<select id="how"><option>Delivery</option><option>Pickup</option></select></label>${contact()}${field('Delivery address (leave blank for pickup)','address')}${send('order','Place order')}`:'<p>Your cart is empty. Add a dish from the menu.</p>'),
 book:()=>`<h1>Book a table</h1>${contact()}${field('Date','date','type="date"')}${field('Time','time','type="time"')}${field('Number of guests','guests','type="number" min="1"')}${send('book','Request booking')}`,
 chef:()=>`<h1>Ask for a chef</h1><p>Have our chef cook at your home or event.</p>${contact()}${field('Date','date','type="date"')}${field('Event address','address')}${field('Number of guests','guests','type="number" min="1"')}<label>What should the chef cook?<textarea id="notes" rows="3"></textarea></label>${send('chef','Request a chef')}`,
-mine:()=>`<h1>My requests</h1>`+(records.length?records.map(r=>`<div class="row"><div>${r.kind}<small>${esc(r.detail)}</small></div><small>${esc(r.status)}${r.note?': '+esc(r.note):''}</small></div>`).join(''):'<p>Your orders, bookings and chef requests appear here.</p>')};
+mine:()=>`<h1>Mine</h1><h2>My requests</h2>`+(records.length?records.map(r=>`<div class="row"><div>${r.kind}<small>${esc(r.detail)}</small></div><small>${esc(r.status)}${r.note?': '+esc(r.note):''}</small></div>`).join(''):'<p>Your orders, bookings and chef requests appear here.</p>')
++(posts.length?'<h2>News</h2>'+posts.map(p=>`<article>${pic(p)}<b>${esc(p.title)}</b><p>${esc(p.body||'')}</p></article>`).join(''):'')
++'<h2>Help and information</h2>'+fold('About us','<p>Orders is the food ordering app of Julis Restaurant. Order food, book a table or request a chef.</p>')
++fold('Contact us',contactHtml())
++fold('FAQ',[['Do I need an account?','No. Just give your name and phone number.'],['How do I pay?','You pay the restaurant directly. No money is taken in the app.'],['Is my order confirmed?','Only after we accept it. Check the status under Mine.'],['Can I cancel?','Contact us as early as possible.'],['Do you deliver?','Yes, or you can pick up. We confirm any delivery fee.']].map(([q,a])=>`<p><b>${q}</b><br>${a}</p>`).join(''))
++'<a class="row" href="terms.html">Terms and Conditions<span>›</span></a><a class="row" href="privacy.html">Privacy Policy<span>›</span></a>'};
 function draw(top=true){$('#app').innerHTML=pages[tab]();
-$('#nav').innerHTML=[['menu','Menu'],['cart',`Cart (${count()})`],['book','Book'],['chef','Chef'],['mine','Mine']].map(([k,t])=>`<button class="${k==tab?'on':''}" data-go="${k}">${t}</button>`).join('');if(top)scrollTo(0,0)}
+$('#nav').innerHTML=[['menu','Home'],['cart',`Cart (${count()})`],['book','Book'],['chef','Chef'],['mine','Mine']].map(([k,t])=>`<button class="${k==tab?'on':''}" data-go="${k}">${t}</button>`).join('');if(top)scrollTo(0,0)}
 const val=id=>$('#'+id)?.value.trim()||'';
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 async function submit(kind){
@@ -73,9 +89,9 @@ tab='mine';draw();$('#app').insertAdjacentHTML('afterbegin',`<p><b>${db?'Sent. W
 addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
 if(d.go){tab=d.go;draw();if(tab=='mine')refresh()}else if(d.add){cart[d.add]=(cart[d.add]||0)+1;draw(false)}else if(d.less){if(!--cart[d.less])delete cart[d.less];draw(false)}else if(d.act){b.disabled=true;await submit(d.act);b.disabled=false}});
 const pic=x=>x.photo_url?`<img src="${esc(x.photo_url)}" alt="" style="width:100%;max-height:200px;object-fit:cover;border-radius:12px;display:block">`:'';
-async function refresh(){if(!db||!records.length)return;const {data}=await db.rpc('request_status',{ids:records.map(r=>r.id)});(data||[]).forEach(s=>Object.assign(records.find(r=>r.id==s.id)||{},s));keep('requests',records);if(tab=='mine')draw(false)}
-async function start(){if(db){menu=[];const [m,p]=await Promise.all([db.from('items').select().eq('available',true).order('created_at'),db.from('posts').select().order('created_at',{ascending:false}).limit(5)]);menu=m.data||[];posts=p.data||[]}draw()}
-draw();start();setInterval(()=>{if(tab=='mine')refresh()},30000);
+async function refresh(){if(!db||!records.length)return;const {data}=await db.rpc('request_status',{ids:records.map(r=>r.id)});const old=JSON.stringify(records);(data||[]).forEach(s=>Object.assign(records.find(r=>r.id==s.id)||{},s));keep('requests',records);if(tab=='mine'&&old!=JSON.stringify(records))draw(false)}
+async function start(){if(db){menu=[];const [c,m,p]=await Promise.all([db.from('contact').select().maybeSingle(),db.from('items').select().eq('available',true).order('created_at'),db.from('posts').select().order('created_at',{ascending:false}).limit(5)]);menu=m.data||[];posts=p.data||[]}CONTACT=c.data||{};ready=true;draw(false)}
+if(db)menu=[];draw();start();addEventListener('input',e=>{if(e.target.id=='q'){query=e.target.value;$('#grid').innerHTML=cards()}});setInterval(()=>{if(tab=='mine')refresh()},30000);
 </script>
 </body>
 </html>
