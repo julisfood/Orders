@@ -100,7 +100,7 @@ if(d.view){view(d.view);return}if(d.close){$('#view').close();return}if(d.add)$(
 if(d.go){tab=d.go;draw();if(tab=='mine')refresh()}else if(d.add){cart[d.add]=(cart[d.add]||0)+1;draw(false)}else if(d.less){if(!--cart[d.less])delete cart[d.less];draw(false)}else if(d.act){b.disabled=true;await submit(d.act);b.disabled=false}});
 const pic=x=>x.photo_url?`<img src="${esc(x.photo_url)}" alt="" style="width:100%;max-height:200px;object-fit:cover;border-radius:12px;display:block">`:'';
 async function refresh(){if(!db||!records.length)return;const {data}=await db.rpc('request_status',{ids:records.map(r=>r.id)});const old=JSON.stringify(records);(data||[]).forEach(s=>Object.assign(records.find(r=>r.id==s.id)||{},s));keep('requests',records);if(tab=='mine'&&old!=JSON.stringify(records))draw(false)}
-async function start(){if(db){menu=[];const [c,m,p]=await Promise.all([db.from('contact').select().maybeSingle(),db.from('items').select().eq('available',true).order('created_at'),db.from('posts').select().order('created_at',{ascending:false}).limit(5)]);menu=m.data||[];posts=p.data||[]}CONTACT=c.data||{};ready=true;draw(false)}
+async function start(){if(db){menu=[];const [c,m,p]=await Promise.all([db.from('contact').select().maybeSingle(),db.from('items').select().eq('available',true).order('created_at'),db.from('posts').select().order('created_at',{ascending:false}).limit(5)]);menu=m.data||[];posts=p.data||[];CONTACT=c.data||{}}ready=true;draw(false)}
 if(db)menu=[];draw();start();if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});addEventListener('input',e=>{if(e.target.id=='q'){query=e.target.value;$('#grid').innerHTML=cards()}});setInterval(()=>{if(tab=='mine')refresh()},30000);
 </script>
 </body>
