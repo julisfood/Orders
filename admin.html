@@ -23,7 +23,7 @@ input,textarea{width:100%;font:inherit;color:inherit;background:var(--bg);border
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
 <script>
 const $=s=>document.querySelector(s),app=$('#app'),esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),money=n=>'₦'+Number(n).toLocaleString('en-NG');
-let tab='requests',seen,items=[];
+let tab='requests',seen,items=[],rows=[],editing=null;
 const ok=r=>{if(r.error){alert(r.error.message);throw r.error}return r.data};
 function login(){app.innerHTML='<main><div class="box login"><h2>Orders admin</h2><input id="email" type="email" placeholder="Email"><input id="pass" type="password" placeholder="Password"><button data-a="in">Log in</button></div></main>'}
 const frame=body=>app.innerHTML=`<header>Orders admin<button class="alt" data-a="out">Log out</button></header><main><nav>${[['requests','Requests'],['items','Menu'],['posts','Posts'],['contact','Contact']].map(([k,t])=>`<button class="${k==tab?'':'alt'}" data-tab="${k}">${t}</button>`).join('')}</nav>${body}</main>`;
@@ -35,17 +35,21 @@ items=ok(await db.from('items').select().order('created_at',{ascending:false}));
 if(tab=='contact'){const c=ok(await db.from('contact').select().single());frame('<div class="box"><b>Contact details</b>'+[['phone','Phone number'],['whatsapp','WhatsApp number'],['email','Business email'],['address','Address'],['hours','Opening hours']].map(([k,l])=>`<label>${l}<input id="c_${k}" value="${esc(c[k])}"></label>`).join('')+'<button data-a="save">Save</button></div>')}
 else if(tab=='requests'){const list=ok(await db.from('requests').select().order('created_at',{ascending:false}).limit(50)),n=s=>list.filter(q=>q.status==s).length;
 frame(`<div class="stats">${['Pending','Accepted','Completed'].map(s=>`<div class="box"><b>${n(s)}</b><small>${s}</small></div>`).join('')}</div>`+(list.map(request).join('')||'<div class="box">No requests yet.</div>'))}
-else{const dish=tab=='items',rows=dish?items:ok(await db.from('posts').select().order('created_at',{ascending:false}));
-frame(`<div class="box"><b>${dish?'Add a dish':'Add a post'}</b><input id="title" placeholder="${dish?'Dish name':'Post title'}"><textarea id="text" rows="3" placeholder="${dish?'Description':'What is new?'}"></textarea>${dish?'<input id="price" type="number" placeholder="Price in naira">':''}<label>Picture<input id="photo" type="file" accept="image/*"></label><button data-a="add">Publish</button></div><div class="grid">`+rows.map(x=>`<div class="box">${x.photo_url?`<img src="${esc(x.photo_url)}" alt="">`:''}<b>${esc(x.name||x.title)}</b><br>${dish?money(x.price)+(x.available?'':' (hidden)'):esc(x.body)}<div class="acts">${dish?`<button class="alt" data-hide="${x.id}">${x.available?'Hide':'Show'}</button>`:''}<button class="alt red" data-del="${x.id}">Delete</button></div></div>`).join('')+'</div>')}}
-async function add(){const title=$('#title').value.trim(),text=$('#text').value.trim(),file=$('#photo').files[0],price=+$('#price')?.value;
-if(!title||(tab=='items'&&!(price>0)))return alert('Enter a name and, for a dish, a price.');
-let photo_url=null;if(file){if(file.size>3e6)return alert('Use a picture under 3 MB.');const path=crypto.randomUUID()+'.'+file.name.split('.').pop();ok(await db.storage.from('photos').upload(path,file));photo_url=db.storage.from('photos').getPublicUrl(path).data.publicUrl}
-ok(await db.from(tab).insert(tab=='items'?{name:title,description:text,price:Math.round(price),photo_url}:{title,body:text,photo_url}));await show()}
+else{const dish=tab=='items';rows=dish?items:ok(await db.from('posts').select().order('created_at',{ascending:false}));const e=rows.find(x=>x.id==editing)||{};
+frame(`<div class="box"><b>${editing?'Edit':'Add'} ${dish?'dish':'post'}</b><input id="title" placeholder="${dish?'Dish name':'Post title'}" value="${esc(e.name||e.title)}"><textarea id="text" rows="5" placeholder="Details">${esc(e.description||e.body)}</textarea>${dish?`<input id="price" type="number" placeholder="Price in naira" value="${esc(e.price)}">`:''}<label>Pictures (up to 5, select them together)<input id="photo" type="file" accept="image/*" multiple></label>${editing?'<small>New pictures replace the old ones.</small><br>':''}<button data-a="add">${editing?'Save':'Publish'}</button> ${editing?'<button class="alt" data-edit="">Cancel</button>':''}</div><div class="grid">`+rows.map(x=>`<div class="box">${x.photo_url?`<img src="${esc(x.photo_url)}" alt="">`:''}<b>${esc(x.name||x.title)}</b><br>${dish?money(x.price)+(x.available?'':' (hidden)'):''} <small>${(x.photos||[]).length} picture(s)</small><div class="acts"><button class="alt" data-edit="${x.id}">Edit</button>${dish?`<button class="alt" data-hide="${x.id}">${x.available?'Hide':'Show'}</button>`:''}<button class="alt red" data-del="${x.id}">Delete</button></div></div>`).join('')+'</div>')}}
+async function shrink(f){const img=await createImageBitmap(f),k=Math.min(1,1200/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',.82))}
+async function add(){const title=$('#title').value.trim(),text=$('#text').value.trim(),files=[...$('#photo').files],price=+$('#price')?.value,dish=tab=='items';
+if(!title||(dish&&!(price>0)))return alert('Enter a name and, for a dish, a price.');
+if(files.length>5)return alert('Choose 5 pictures at most.');
+const photos=[];for(const f of files){const path=crypto.randomUUID()+'.jpg';ok(await db.storage.from('photos').upload(path,await shrink(f),{contentType:'image/jpeg'}));photos.push(db.storage.from('photos').getPublicUrl(path).data.publicUrl)}
+const row=dish?{name:title,description:text,price:Math.round(price)}:{title,body:text};if(photos.length)Object.assign(row,{photos,photo_url:photos[0]});
+ok(editing?await db.from(tab).update(row).eq('id',editing):await db.from(tab).insert(row));editing=null;await show()}
 addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;b.disabled=true;
 try{if(d.a=='in'){ok(await db.auth.signInWithPassword({email:$('#email').value.trim(),password:$('#pass').value}));await show()}
 else if(d.a=='out'){await db.auth.signOut();login()}else if(d.a=='add')await add();
 else if(d.a=='save'){const v=Object.fromEntries(['phone','whatsapp','email','address','hours'].map(k=>[k,$('#c_'+k).value.trim()]));ok(await db.from('contact').update(v).eq('id',1).select().single());alert('Saved')}
-else if(d.tab){tab=d.tab;await show()}
+else if(d.edit!=null){editing=d.edit||null;await show();scrollTo(0,0)}
+else if(d.tab){editing=null;tab=d.tab;await show()}
 else if(d.set){ok(await db.from('requests').update({status:d.set,note:document.getElementById('n'+d.id).value||null}).eq('id',d.id));await show()}
 else if(d.hide){ok(await db.from('items').update({available:!items.find(i=>i.id==d.hide).available}).eq('id',d.hide));await show()}
 else if(d.del){if(b.textContent=='Delete')b.textContent='Tap again';else{ok(await db.from(tab).delete().eq('id',d.del));await show()}}}finally{b.disabled=false}});
