@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Orders admin</title><style>:root{color-scheme:light dark}body{font:16px/1.6 system-ui,sans-serif;max-width:640px;margin:auto;padding:20px}input,textarea,button,select{font:inherit;padding:10px;margin:4px 0;max-width:100%}input,textarea{width:100%;box-sizing:border-box}article{border-bottom:1px solid #8886;padding:12px 0}img{width:120px;border-radius:8px}</style></head><body><div id="app">Loading</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
+<script>
+const $=s=>document.querySelector(s),app=$('#app'),esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let tab='requests',seen,items=[],list=[];
+const ok=r=>{if(r.error){alert(r.error.message);throw r.error}return r.data};
+function login(){app.innerHTML='<h1>Admin log in</h1><input id="email" type="email" placeholder="Email"><input id="pass" type="password" placeholder="Password"><button data-a="in">Log in</button>'}
+const bar=()=>['requests','items','posts'].map(t=>`<button data-tab="${t}">${t=='items'?'Menu':t[0].toUpperCase()+t.slice(1)}</button>`).join('')+'<button data-a="out">Log out</button>';
+async function show(){
+items=ok(await db.from('items').select().order('created_at'));
+if(tab=='requests'){list=ok(await db.from('requests').select().order('created_at',{ascending:false}).limit(50));
+app.innerHTML=bar()+'<h1>Requests</h1>'+(list.map(q=>{const d=q.details,wa=q.phone.replace(/\D/g,'').replace(/^0/,'234');
+const food=Object.entries(d.items||{}).map(([id,n])=>{const m=items.find(i=>i.id==id);return `${n} × ${esc(m?.name||'removed dish')} (₦${(m?.price||0)*n})`}).join('<br>');
+return `<article><b>${{order:'Food order',book:'Booking',chef:'Chef request'}[q.kind]}: ${esc(q.status)}</b><br>${esc(q.name)}, ${esc(q.phone)}<br>${food}<br>${esc([d.how,d.address,d.date,d.time,d.guests&&d.guests+' guests',d.notes].filter(Boolean).join(', '))}<br><a href="tel:${esc(q.phone)}">Call</a> · <a href="https://wa.me/${wa}" target="_blank">WhatsApp</a><input id="n${q.id}" placeholder="Note to customer" value="${esc(q.note)}"><button data-set="Accepted" data-id="${q.id}">Accept</button> <button data-set="Declined" data-id="${q.id}">Decline</button> <button data-set="Completed" data-id="${q.id}">Completed</button></article>`}).join('')||'<p>No requests yet.</p>')}
+else{const dishes=tab=='items',rows=dishes?items:ok(await db.from('posts').select().order('created_at',{ascending:false}));
+app.innerHTML=bar()+`<h1>${dishes?'Add a dish':'Add a post'}</h1><input id="title" placeholder="${dishes?'Dish name':'Post title'}"><textarea id="text" placeholder="${dishes?'Description':'What is new?'}"></textarea>${dishes?'<input id="price" type="number" placeholder="Price in naira">':''}<label>Picture<input id="photo" type="file" accept="image/*"></label><button data-a="add">Publish</button>`+rows.map(x=>`<article>${x.photo_url?`<img src="${esc(x.photo_url)}" alt="">`:''}<br>${esc(x.name||x.title)} ${dishes?'₦'+x.price+(x.available?'':' (hidden)'):''}<br>${dishes?`<button data-hide="${x.id}">${x.available?'Hide':'Show'}</button> `:''}<button data-del="${x.id}">Delete</button></article>`).join('')}}
+async function add(){const title=$('#title').value.trim(),text=$('#text').value.trim(),file=$('#photo').files[0],price=$('#price')?.value;
+if(!title||(tab=='items'&&!(+price>0)))return alert('Enter a name and, for a dish, a price.');
+let photo_url=null;if(file){if(file.size>3e6)return alert('Use a picture under 3 MB.');const path=crypto.randomUUID()+'.'+file.name.split('.').pop();ok(await db.storage.from('photos').upload(path,file));photo_url=db.storage.from('photos').getPublicUrl(path).data.publicUrl}
+ok(await db.from(tab).insert(tab=='items'?{name:title,description:text,price:Math.round(+price),photo_url}:{title,body:text,photo_url}));show()}
+addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;b.disabled=true;
+try{if(d.a=='in'){ok(await db.auth.signInWithPassword({email:$('#email').value,password:$('#pass').value}));await show()}
+else if(d.a=='out'){await db.auth.signOut();login()}else if(d.a=='add')await add();
+else if(d.tab){tab=d.tab;await show()}
+else if(d.set){ok(await db.from('requests').update({status:d.set,note:$('#n'+CSS.escape(d.id)).value||null}).eq('id',d.id));await show()}
+else if(d.hide){ok(await db.from('items').update({available:!items.find(i=>i.id==d.hide).available}).eq('id',d.hide));await show()}
+else if(d.del&&b.textContent=='Delete'){b.textContent='Tap again to delete';}
+else if(d.del){ok(await db.from(tab).delete().eq('id',d.del));await show()}}finally{b.disabled=false}});
+setInterval(async()=>{if(!db)return;const {count}=await db.from('requests').select('id',{count:'exact',head:true});if(seen!=null&&count>seen){document.title='New request!';try{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.start();o.stop(a.currentTime+.4)}catch{}if(tab=='requests'&&!document.activeElement.matches('input'))show()}seen=count},20000);
+if(!db)app.innerHTML='<h1>Connect Supabase first</h1><p>Add your project URL and anon key in config.js, then open this page on your website.</p>';
+else db.auth.getSession().then(r=>r.data.session?show():login());
+</script></body></html>
