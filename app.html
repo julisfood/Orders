@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Orders</title>
+<meta name="claude:search" content="Orders is the food ordering app of Julis Restaurant. Customers order meals for delivery or pickup, book a table or request a chef. No online payment.">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f3f7f2;--card:#fff;--ink:#14291f;--mut:#56695f;--line:#d5e0d6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1d17;--card:#182c22;--ink:#eef6ef;--mut:#a3b8ab;--line:#2c4537}}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:18px 18px 100px}
+h1,h2,.brand{font-family:'Young Serif',Georgia,serif;font-weight:400;line-height:1.2}
+.brand{display:flex;align-items:center;gap:10px;font-size:1.3rem}
+.hero{background:#155c3b;color:#fff;border-radius:20px;padding:22px;margin:16px 0}.hero h1{margin:0 0 6px;font-size:2rem}.hero p{margin:0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+small{display:block;color:var(--mut)}
+button{font:inherit;font-weight:600;border:0;border-radius:999px;padding:10px 18px;background:#c6381f;color:#fff;cursor:pointer}
+.wide{width:100%;margin-top:18px;border-radius:12px;padding:14px}
+.q{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+label{display:block;margin-top:14px;font-weight:600}
+input,select,textarea{width:100%;margin-top:6px;padding:12px;font:inherit;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+:focus-visible{outline:3px solid #f2b21b;outline-offset:2px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:4px;background:var(--card);border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;background:none;color:var(--mut);padding:10px 2px;font-size:.9rem}nav button.on{background:#155c3b;color:#fff}
+#err{border-left:4px solid #c6381f;padding-left:10px}#err:empty{display:none}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $=s=>document.querySelector(s),money=n=>'₦'+n.toLocaleString('en-NG');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+// Sample menu: replace with your dishes, or load it from a Supabase table.
+let posts=[],menu=[['Jollof rice and chicken','Party-style rice, grilled chicken',3500],['Fried rice and fish','With vegetables',3800],['Pounded yam and egusi','Served with assorted meat',4500],['Amala and ewedu','With gbegiri and beef',3000],['Pepper soup','Goat meat',3200],['Chapman','Chilled, one glass',1500]].map(([name,description,price],i)=>({id:'s'+i,name,description,price}));
+const cart={},load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}},keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const records=load('requests',[]),me=load('me',{}),dish=id=>menu.find(m=>m.id==id);
+const api={async submit(kind,d){const id=crypto.randomUUID(),{name,phone,label,...details}=d;
+if(db){const {error}=await db.from('requests').insert({id,kind,name,phone,details});if(error)throw error}
+records.unshift({id,kind:label,detail:d.detail,status:db?'Pending':'Preview only'});keep('requests',records);keep('me',{name,phone,address:d.address||me.address})}};
+const count=()=>Object.values(cart).reduce((a,b)=>a+b,0),total=()=>Object.entries(cart).reduce((s,[i,q])=>s+(dish(i)?.price||0)*q,0);
+const logo='<svg width="42" height="42" viewBox="0 0 64 64" role="img" aria-label="Orders logo"><circle cx="32" cy="32" r="32" fill="#155c3b"/><circle cx="32" cy="32" r="23" fill="none" stroke="#f2b21b" stroke-width="3"/><circle cx="32" cy="32" r="11" fill="none" stroke="#fff" stroke-width="7"/></svg>';
+const field=(l,id,extra='')=>`<label>${l}<input id="${id}" value="${esc(me[id]||'')}" ${extra}></label>`;
+const contact=()=>field('Your name','name','autocomplete="name"')+field('Phone number','phone','type="tel" autocomplete="tel"');
+const send=(a,t)=>`<p id="err" role="alert"></p><button class="wide" data-act="${a}">${t}</button>`;
+let tab='menu';
+const pages={
+menu:()=>`<div class="brand">${logo}Orders</div><div class="hero"><h1>What would you like to eat?</h1><p>Order for delivery or pickup. Pay the restaurant directly.</p></div>`+(posts.length?'<h2>News</h2>'+posts.map(p=>`<article>${pic(p)}<b>${esc(p.title)}</b><p>${esc(p.body||'')}</p></article>`).join(''):'')+'<h2>Menu</h2>'+menu.map(m=>`<div class="row"><div>${pic(m)}${esc(m.name)}<small>${esc(m.description||'')}</small><b>${money(m.price)}</b></div><button data-add="${m.id}">${cart[m.id]?'Add ('+cart[m.id]+')':'Add'}</button></div>`).join('')+'<p><a href="privacy.html" target="_blank">Privacy Policy</a> and <a href="terms.html" target="_blank">Terms and Conditions</a></p>',
+cart:()=>`<h1>Your order</h1>`+(count()?Object.entries(cart).map(([i,q])=>`<div class="row"><div>${esc(dish(i).name)}<small>${q} × ${money(dish(i).price)}</small></div><button class="q" data-less="${i}" aria-label="Remove one">−</button></div>`).join('')+`<h2>Total: ${money(total())}</h2><small>Delivery fee not included.</small><label>How will you get it?<select id="how"><option>Delivery</option><option>Pickup</option></select></label>${contact()}${field('Delivery address (leave blank for pickup)','address')}${send('order','Place order')}`:'<p>Your cart is empty. Add a dish from the menu.</p>'),
+book:()=>`<h1>Book a table</h1>${contact()}${field('Date','date','type="date"')}${field('Time','time','type="time"')}${field('Number of guests','guests','type="number" min="1"')}${send('book','Request booking')}`,
+chef:()=>`<h1>Ask for a chef</h1><p>Have our chef cook at your home or event.</p>${contact()}${field('Date','date','type="date"')}${field('Event address','address')}${field('Number of guests','guests','type="number" min="1"')}<label>What should the chef cook?<textarea id="notes" rows="3"></textarea></label>${send('chef','Request a chef')}`,
+mine:()=>`<h1>My requests</h1>`+(records.length?records.map(r=>`<div class="row"><div>${r.kind}<small>${esc(r.detail)}</small></div><small>${esc(r.status)}${r.note?': '+esc(r.note):''}</small></div>`).join(''):'<p>Your orders, bookings and chef requests appear here.</p>')};
+function draw(top=true){$('#app').innerHTML=pages[tab]();
+$('#nav').innerHTML=[['menu','Menu'],['cart',`Cart (${count()})`],['book','Book'],['chef','Chef'],['mine','Mine']].map(([k,t])=>`<button class="${k==tab?'on':''}" data-go="${k}">${t}</button>`).join('');if(top)scrollTo(0,0)}
+const val=id=>$('#'+id)?.value.trim()||'';
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+async function submit(kind){
+const fail=m=>$('#err').textContent=m;
+if(!val('name')||!/^\+?\d{10,14}$/.test(val('phone').replace(/\s/g,'')))return fail('Enter your name and a valid phone number.');
+if(kind=='order'&&val('how')=='Delivery'&&!val('address'))return fail('Enter your delivery address.');
+if(kind!='order'){if(!val('date')||val('date')<today())return fail('Choose today or a later date.');if(kind=='book'&&!val('time'))return fail('Choose a time.');if(!(+val('guests')>0))return fail('Enter the number of guests.');if(kind=='chef'&&!val('address'))return fail('Enter the event address.')}
+const label={order:'Food order',book:'Table booking',chef:'Chef request'}[kind];
+const detail=kind=='order'?`${count()} item(s), ${money(total())}, ${val('how')}`:`${val('date')} ${val('time')}, ${val('guests')} guest(s)`;
+if(kind=='order'&&!count())return fail('Your cart is empty.');
+const data=Object.fromEntries(['name','phone','address','how','date','time','guests','notes'].map(i=>[i,val(i)]));
+try{await api.submit(kind,{...data,label,detail,items:kind=='order'?{...cart}:null})}catch(e){return fail('Could not send. Try again.')}
+if(kind=='order')for(const i in cart)delete cart[i];
+tab='mine';draw();$('#app').insertAdjacentHTML('afterbegin',`<p><b>${db?'Sent. We will respond soon.':'Preview only: this has not reached the restaurant.'}</b></p>`)}
+addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.go){tab=d.go;draw();if(tab=='mine')refresh()}else if(d.add){cart[d.add]=(cart[d.add]||0)+1;draw(false)}else if(d.less){if(!--cart[d.less])delete cart[d.less];draw(false)}else if(d.act){b.disabled=true;await submit(d.act);b.disabled=false}});
+const pic=x=>x.photo_url?`<img src="${esc(x.photo_url)}" alt="" style="width:100%;max-height:200px;object-fit:cover;border-radius:12px;display:block">`:'';
+async function refresh(){if(!db||!records.length)return;const {data}=await db.rpc('request_status',{ids:records.map(r=>r.id)});(data||[]).forEach(s=>Object.assign(records.find(r=>r.id==s.id)||{},s));keep('requests',records);if(tab=='mine')draw(false)}
+async function start(){if(db){menu=[];const [m,p]=await Promise.all([db.from('items').select().eq('available',true).order('created_at'),db.from('posts').select().order('created_at',{ascending:false}).limit(5)]);menu=m.data||[];posts=p.data||[]}draw()}
+draw();start();setInterval(()=>{if(tab=='mine')refresh()},30000);
+</script>
+</body>
+</html>
