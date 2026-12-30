@@ -31,10 +31,16 @@ nav button{flex:1;background:none;color:var(--mut);padding:10px 2px;font-size:.9
 .card img,.ph{width:100%;aspect-ratio:1;object-fit:cover;background:var(--line);display:block}
 .in{padding:10px;display:flex;flex-direction:column;gap:4px;flex:1}.in small{font-size:.85rem}.in button{margin-top:auto;padding:8px}
 a.row{color:inherit;text-decoration:none}summary{padding:14px 0;font-weight:600;cursor:pointer;border-bottom:1px solid var(--line)}
+.card .open{padding:0;background:none;border-radius:0}.in small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.post{width:100%;background:none;color:inherit;border-radius:0;text-align:left}.post img{width:72px;height:72px;object-fit:cover;border-radius:10px}
+dialog{width:min(520px,94vw);max-height:90vh;border:0;border-radius:18px;padding:14px;background:var(--card);color:var(--ink)}dialog::backdrop{background:#000a}
+.shots{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin-top:10px}.shots img{width:100%;flex:none;aspect-ratio:1;object-fit:contain;scroll-snap-align:center}
 </style>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#155c3b">
 </head>
 <body>
 <main id="app"></main>
+<dialog id="view"></dialog>
 <nav id="nav"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
@@ -48,8 +54,11 @@ const records=load('requests',[]),me=load('me',{}),dish=id=>menu.find(m=>m.id==i
 let CONTACT={}; // edited in the admin dashboard
 let query='',ready=false;
 const contactHtml=()=>{const c=CONTACT,w=(c.whatsapp||'').replace(/\D/g,'').replace(/^0/,'234');return [c.phone&&`<p><a href="tel:${esc(c.phone)}">Call ${esc(c.phone)}</a></p>`,w&&`<p><a href="https://wa.me/${w}" target="_blank">Chat on WhatsApp</a></p>`,c.email&&`<p><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></p>`,c.address&&`<p>${esc(c.address)}</p>`,c.hours&&`<p>Opening hours: ${esc(c.hours)}</p>`].filter(Boolean).join('')||'<p>Contact details coming soon.</p>'};
+const shots=x=>x.photos?.length?x.photos:x.photo_url?[x.photo_url]:[];
+function view(key){const [t,id]=key.split(':'),x=(t=='items'?menu:posts).find(i=>i.id==id);if(!x)return;const p=shots(x),v=$('#view');
+v.innerHTML=`<button class="q" data-close="1">Close</button>${p.length?`<div class="shots">${p.map(u=>`<img src="${esc(u)}" alt="">`).join('')}</div>`:''}${p.length>1?`<small>Swipe to see all ${p.length} pictures</small>`:''}<h2>${esc(x.name||x.title)}</h2>${x.price!=null?`<b>${money(x.price)}</b>`:''}<p style="white-space:pre-line">${esc(x.description||x.body||'')}</p>${t=='items'?`<button class="wide" data-add="${x.id}">Add to cart</button>`:''}`;v.showModal()}
 const fold=(t,b)=>`<details><summary>${t}</summary>${b}</details>`;
-const cards=()=>{const l=menu.filter(m=>(m.name+' '+(m.description||'')).toLowerCase().includes(query.toLowerCase()));return l.map(m=>`<div class="card">${m.photo_url?`<img src="${esc(m.photo_url)}" alt="" loading="lazy">`:'<div class="ph"></div>'}<div class="in"><b>${esc(m.name)}</b><small>${esc(m.description||'')}</small><strong>${money(m.price)}</strong><button data-add="${m.id}">${cart[m.id]?'Add ('+cart[m.id]+')':'Add'}</button></div></div>`).join('')||`<p>${db&&!ready?'Loading…':'No food found.'}</p>`};
+const cards=()=>{const l=menu.filter(m=>(m.name+' '+(m.description||'')).toLowerCase().includes(query.toLowerCase()));return l.map(m=>`<div class="card"><button class="open" data-view="items:${m.id}" aria-label="View ${esc(m.name)}">${shots(m)[0]?`<img src="${esc(shots(m)[0])}" alt="" loading="lazy">`:'<div class="ph"></div>'}</button><div class="in"><b>${esc(m.name)}</b><small>${esc(m.description||'')}</small><strong>${money(m.price)}</strong><button data-add="${m.id}">${cart[m.id]?'Add ('+cart[m.id]+')':'Add'}</button></div></div>`).join('')||`<p>${db&&!ready?'Loading…':'No food found.'}</p>`};
 const api={async submit(kind,d){const id=crypto.randomUUID(),{name,phone,label,...details}=d;
 if(db){const {error}=await db.from('requests').insert({id,kind,name,phone,details});if(error)throw error}
 records.unshift({id,kind:label,detail:d.detail,status:db?'Pending':'Preview only'});keep('requests',records);keep('me',{name,phone,address:d.address||me.address})}};
@@ -65,7 +74,7 @@ cart:()=>`<h1>Your order</h1>`+(count()?Object.entries(cart).map(([i,q])=>`<div 
 book:()=>`<h1>Book a table</h1>${contact()}${field('Date','date','type="date"')}${field('Time','time','type="time"')}${field('Number of guests','guests','type="number" min="1"')}${send('book','Request booking')}`,
 chef:()=>`<h1>Ask for a chef</h1><p>Have our chef cook at your home or event.</p>${contact()}${field('Date','date','type="date"')}${field('Event address','address')}${field('Number of guests','guests','type="number" min="1"')}<label>What should the chef cook?<textarea id="notes" rows="3"></textarea></label>${send('chef','Request a chef')}`,
 mine:()=>`<h1>Mine</h1><h2>My requests</h2>`+(records.length?records.map(r=>`<div class="row"><div>${r.kind}<small>${esc(r.detail)}</small></div><small>${esc(r.status)}${r.note?': '+esc(r.note):''}</small></div>`).join(''):'<p>Your orders, bookings and chef requests appear here.</p>')
-+(posts.length?'<h2>News</h2>'+posts.map(p=>`<article>${pic(p)}<b>${esc(p.title)}</b><p>${esc(p.body||'')}</p></article>`).join(''):'')
++(posts.length?'<h2>News</h2>'+posts.map(p=>`<button class="row post" data-view="posts:${p.id}"><span><b>${esc(p.title)}</b><small>Tap to read more</small></span>${shots(p)[0]?`<img src="${esc(shots(p)[0])}" alt="">`:''}</button>`).join(''):'')
 +'<h2>Help and information</h2>'+fold('About us','<p>Orders is the food ordering app of Julis Restaurant. Order food, book a table or request a chef.</p>')
 +fold('Contact us',contactHtml())
 +fold('FAQ',[['Do I need an account?','No. Just give your name and phone number.'],['How do I pay?','You pay the restaurant directly. No money is taken in the app.'],['Is my order confirmed?','Only after we accept it. Check the status under Mine.'],['Can I cancel?','Contact us as early as possible.'],['Do you deliver?','Yes, or you can pick up. We confirm any delivery fee.']].map(([q,a])=>`<p><b>${q}</b><br>${a}</p>`).join(''))
@@ -87,11 +96,12 @@ try{await api.submit(kind,{...data,label,detail,items:kind=='order'?{...cart}:nu
 if(kind=='order')for(const i in cart)delete cart[i];
 tab='mine';draw();$('#app').insertAdjacentHTML('afterbegin',`<p><b>${db?'Sent. We will respond soon.':'Preview only: this has not reached the restaurant.'}</b></p>`)}
 addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.view){view(d.view);return}if(d.close){$('#view').close();return}if(d.add)$('#view').close();
 if(d.go){tab=d.go;draw();if(tab=='mine')refresh()}else if(d.add){cart[d.add]=(cart[d.add]||0)+1;draw(false)}else if(d.less){if(!--cart[d.less])delete cart[d.less];draw(false)}else if(d.act){b.disabled=true;await submit(d.act);b.disabled=false}});
 const pic=x=>x.photo_url?`<img src="${esc(x.photo_url)}" alt="" style="width:100%;max-height:200px;object-fit:cover;border-radius:12px;display:block">`:'';
 async function refresh(){if(!db||!records.length)return;const {data}=await db.rpc('request_status',{ids:records.map(r=>r.id)});const old=JSON.stringify(records);(data||[]).forEach(s=>Object.assign(records.find(r=>r.id==s.id)||{},s));keep('requests',records);if(tab=='mine'&&old!=JSON.stringify(records))draw(false)}
 async function start(){if(db){menu=[];const [c,m,p]=await Promise.all([db.from('contact').select().maybeSingle(),db.from('items').select().eq('available',true).order('created_at'),db.from('posts').select().order('created_at',{ascending:false}).limit(5)]);menu=m.data||[];posts=p.data||[]}CONTACT=c.data||{};ready=true;draw(false)}
-if(db)menu=[];draw();start();addEventListener('input',e=>{if(e.target.id=='q'){query=e.target.value;$('#grid').innerHTML=cards()}});setInterval(()=>{if(tab=='mine')refresh()},30000);
+if(db)menu=[];draw();start();if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});addEventListener('input',e=>{if(e.target.id=='q'){query=e.target.value;$('#grid').innerHTML=cards()}});setInterval(()=>{if(tab=='mine')refresh()},30000);
 </script>
 </body>
 </html>
