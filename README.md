@@ -1,2 +1,2 @@
 # Orders
-Food booking and ordering and chef booking 
+Food booking/ordering and chef booking 
